@@ -22,6 +22,7 @@ Da. Câmpul acceptă ce acceptă și digi.ro: adresa de email a contului sau ID-
 ### Nu primesc SMS-ul
 
 - Verifică numărul afișat în formular (ex. `*******123`) — e numărul pe care DIGI trimite codul. Dacă nu mai ai acel număr, contactează DIGI ca să-l schimbe.
+- Ai mai multe numere pe cont? Alegi numărul în formular, înainte de trimiterea codului. Ca să primești codul pe alt număr, bifează **Trimite din nou codul**, apasă **Trimite** și alege numărul dorit.
 - Bifează **Trimite din nou codul** și apasă **Trimite**. DIGI permite un cod nou abia după un minut; dacă ceri mai devreme, formularul îți spune să mai aștepți. Codul trimis anterior rămâne valabil până expiră.
 
 ### Codul e respins
