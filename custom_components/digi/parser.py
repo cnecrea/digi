@@ -120,6 +120,34 @@ def find_element(html: str, selector: str) -> dict[str, str] | None:
     return None
 
 
+def select_options(html: str, selector: str) -> list[tuple[str, str]]:
+    """Opțiunile unui <select>, ca (valoare, text); listă goală dacă elementul nu e un <select>.
+
+    Opțiunile dezactivate și cele fără valoare („Alege numărul") nu se pot trimite, deci lipsesc.
+    """
+    match = _SIMPLE_SELECTOR.match((selector or "").strip())
+    if not match:
+        return []
+    tag, el_id, attr_part = match.groups()
+    conds = _ATTR_COND.findall(attr_part or "")
+    if el_id:
+        conds.append(("id", el_id))
+    if not conds or (tag and tag.lower() != "select"):
+        return []
+    for found in re.finditer(r"<select\b([^>]*)>(.*?)</select>", clean_html(html), re.S | re.I):
+        attrs = _attrs(found.group(1))
+        if not all(name.lower() in attrs and (not value or attrs[name.lower()] == value) for name, value in conds):
+            continue
+        out = []
+        for raw, text in re.findall(r"<option\b([^>]*)>(.*?)(?=<option\b|</option>|</optgroup>|$)", found.group(2), re.S | re.I):
+            option, label = _attrs(raw), html_text(text)
+            value = option.get("value", label)  # fără atributul value, browserul trimite textul
+            if value and "disabled" not in option:
+                out.append((value, label or value))
+        return out
+    return []
+
+
 def templates_json(html: str) -> dict[str, Any]:
     """<script type="text/template" id="…">JSON</script> → {id: obiectul JSON}."""
     out: dict[str, Any] = {}

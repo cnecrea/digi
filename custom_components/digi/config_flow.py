@@ -2,7 +2,8 @@
 
 Autentificare în doi pași, ca pe digi.ro / în aplicația MyDigi:
   1. email (sau ID client) și parola;
-  2. codul primit prin SMS pe telefonul contului (trimis automat după pasul 1; se poate retrimite).
+  2. numărul de telefon, doar dacă pe cont sunt mai multe (DIGI cere alegerea lui);
+  3. codul primit prin SMS (trimis automat după alegere sau după pasul 1; se poate retrimite).
 
 Fluxuri:
 - `user`: adăugarea contului;
@@ -60,6 +61,7 @@ from .license import LicenseManager
 
 _LOGGER = logging.getLogger(__name__)
 
+CONF_PHONE = "phone"
 CONF_CODE = "code"
 CONF_RESEND = "resend"
 
@@ -90,7 +92,10 @@ class DigiConfigFlow(ConfigFlow, domain=DOMAIN):
     # ── pasul 1: login ──
 
     async def _async_login(self, username: str, password: str) -> str | None:
-        """Login + trimiterea codului. Întoarce cheia erorii, „two_factor" sau None (logat fără cod)."""
+        """Login + trimiterea codului. Întoarce cheia erorii, „two_factor" sau None (logat fără cod).
+
+        Cu mai multe numere pe cont, codul pleacă abia după alegerea numărului (pasul `phone`).
+        """
         client = self._new_client()
         self._username, self._password = username, password
         try:
@@ -112,13 +117,18 @@ class DigiConfigFlow(ConfigFlow, domain=DOMAIN):
             return "unknown"
         if self._challenge is None:
             return None
-        self._send_error = await self._async_send_code()
+        if not self._choose_phone:
+            self._send_error = await self._async_send_code()
         return "two_factor"
 
-    async def _async_send_code(self) -> str | None:
+    @property
+    def _choose_phone(self) -> bool:
+        return self._challenge is not None and len(self._challenge.phones) > 1
+
+    async def _async_send_code(self, phone: str | None = None) -> str | None:
         assert self._client is not None and self._challenge is not None
         try:
-            await self._client.async_send_code(self._challenge)
+            await self._client.async_send_code(self._challenge, phone)
         except DigiCodeWait:
             return "code_wait"
         except DigiConnectionError:
@@ -151,15 +161,50 @@ class DigiConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    # ── pasul 2: codul SMS ──
+    # ── pasul 2: numărul de telefon (doar când pe cont sunt mai multe) ──
+
+    async def async_step_phone(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        assert self._challenge is not None
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            error = await self._async_send_code(user_input[CONF_PHONE])
+            if error is None or self._challenge.form_html:
+                # Un cod trimis mai devreme rămâne valabil, deci formularul lui se arată și la eroare
+                self._send_error = error
+                return await self._async_show_code_form()
+            errors["base"] = {"code_wait": "phone_wait", "code_send_failed": "phone_send_failed"}.get(error, error)
+
+        return self.async_show_form(
+            step_id="phone",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_PHONE): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=[
+                                selector.SelectOptionDict(value=value, label=label)
+                                for value, label in self._challenge.phones
+                            ],
+                            mode=selector.SelectSelectorMode.LIST,
+                        )
+                    ),
+                }
+            ),
+            errors=errors,
+        )
+
+    # ── pasul 3: codul SMS ──
 
     async def async_step_two_factor(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         assert self._client is not None and self._challenge is not None
         errors: dict[str, str] = {}
         if user_input is None:
-            if self._send_error:  # SMS-ul nu a plecat la login (ex. „peste 1 minut") — se poate retrimite
-                errors["base"], self._send_error = self._send_error, None
-        elif user_input.get(CONF_RESEND):
+            # La redeschiderea ferestrei după trimiterea codului, rămâne formularul pentru cod
+            if self._choose_phone and not self._challenge.form_html:
+                return await self.async_step_phone()
+            return await self._async_show_code_form()
+        if user_input.get(CONF_RESEND):
+            if self._choose_phone:  # codul se poate cere și pe alt număr
+                return await self.async_step_phone()
             error = await self._async_send_code()
             if error:
                 errors["base"] = error
@@ -185,7 +230,13 @@ class DigiConfigFlow(ConfigFlow, domain=DOMAIN):
                     errors["base"] = "unknown"
                 else:
                     return await self._async_finish()
+        return await self._async_show_code_form(errors)
 
+    async def _async_show_code_form(self, errors: dict[str, str] | None = None) -> ConfigFlowResult:
+        assert self._challenge is not None
+        errors = errors or {}
+        if self._send_error:  # SMS-ul nu a plecat (ex. „peste 1 minut") — se poate retrimite
+            errors["base"], self._send_error = self._send_error, None
         return self.async_show_form(
             step_id="two_factor",
             data_schema=vol.Schema(

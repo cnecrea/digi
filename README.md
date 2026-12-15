@@ -88,8 +88,10 @@ DIGI nu are un API public: integrarea citește paginile contului de pe www.digi.
 
 După pasul 1, DIGI trimite un cod de 6 cifre pe telefonul contului (formularul îți arată numărul mascat, ex. `*******123`).
 
+Dacă pe cont sunt **mai multe numere de telefon**, alegi întâi numărul la care vrei să primești codul, la fel ca pe digi.ro. Numerele apar mascate, așa cum le afișează DIGI.
+
 - Introdu codul și apasă **Trimite** — codul expiră în **2 minute**.
-- Nu l-ai primit? Bifează **Trimite din nou codul** și apasă **Trimite**. DIGI permite un cod nou după un minut; dacă ceri prea devreme, formularul îți spune să mai aștepți.
+- Nu l-ai primit? Bifează **Trimite din nou codul** și apasă **Trimite**. DIGI permite un cod nou după un minut; dacă ceri prea devreme, formularul îți spune să mai aștepți. La conturile cu mai multe numere poți alege atunci și alt număr.
 
 Adresele și serviciile contului sunt descoperite automat.
 
@@ -349,7 +351,7 @@ custom_components/digi/
 ├── __init__.py          # Setup/unload integrare, manager licență (runtime_data pattern)
 ├── api.py               # Client read-only — login cu cod SMS, cookie-urile sesiunii, paginile contului
 ├── binary_sensor.py     # Factură restantă (factură neplătită)
-├── config_flow.py       # ConfigFlow (adăugare + cod SMS, reautentificare, reconfigurare) + OptionsFlow (licență)
+├── config_flow.py       # ConfigFlow (adăugare, alegerea numărului, cod SMS, reautentificare, reconfigurare) + OptionsFlow (licență)
 ├── const.py             # Constante, adrese, intervale
 ├── coordinator.py       # DataUpdateCoordinator — facturi la 6 ore, servicii zilnic, adresele contului
 ├── diagnostics.py       # Export diagnostic fără date personale

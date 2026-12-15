@@ -20,7 +20,7 @@ import asyncio
 import json
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -51,6 +51,7 @@ from .parser import (
     masked_phone,
     page_messages,
     resolve_params,
+    select_options,
     user_main,
 )
 
@@ -91,11 +92,16 @@ class DigiInvalidCode(DigiTwoFactorError):
 
 @dataclass
 class TwoFactorChallenge:
-    """Pasul 2FA în curs: pagina /auth/2fa și, după trimiterea SMS-ului, formularul pentru cod."""
+    """Pasul 2FA în curs: pagina /auth/2fa și, după trimiterea SMS-ului, formularul pentru cod.
+
+    `phones`: numerele dintre care DIGI cere să alegi, ca (valoarea trimisă, numărul mascat);
+    goală când contul are un singur număr, deja completat în pagină.
+    """
 
     url: str
     html: str
     phone: str | None
+    phones: list[tuple[str, str]] = field(default_factory=list)
     form_html: str | None = None
 
 
@@ -280,8 +286,16 @@ class DigiApiClient:
         )
         path = urlparse(final).path
         if path.startswith("/auth/2fa"):
-            challenge = TwoFactorChallenge(url=final, html=html, phone=masked_phone(html))
-            _LOGGER.debug("[Digi] Login acceptat — urmează codul prin SMS (telefon %s)", challenge.phone)
+            challenge = TwoFactorChallenge(
+                url=final, html=html, phone=masked_phone(html), phones=self._phone_options(html)
+            )
+            if len(challenge.phones) > 1:
+                _LOGGER.debug(
+                    "[Digi] Login acceptat — contul are %d numere de telefon, urmează alegerea numărului",
+                    len(challenge.phones),
+                )
+            else:
+                _LOGGER.debug("[Digi] Login acceptat — urmează codul prin SMS (telefon %s)", challenge.phone)
             return challenge
         if path.startswith("/auth/login"):
             messages = page_messages(html)
@@ -291,8 +305,19 @@ class DigiApiClient:
             return None
         raise DigiError(f"login neconfirmat (pagina {path})")
 
-    async def async_send_code(self, challenge: TwoFactorChallenge) -> None:
+    @staticmethod
+    def _phone_options(html: str) -> list[tuple[str, str]]:
+        """Numerele din lista paginii 2FA (doar conturile cu mai multe numere au lista)."""
+        action = find_action(html, r"2FA.?Send")
+        for selector in action_selectors(action[1], "phone") if action else []:
+            if options := select_options(html, selector):
+                return options
+        return []
+
+    async def async_send_code(self, challenge: TwoFactorChallenge, phone: str | None = None) -> None:
         """„Trimite SMS": acțiunea myAccount2FASend de pe pagina 2FA (telefonul = hash-ul din pagină).
+
+        `phone` = valoarea aleasă din challenge.phones; fără ea, numărul e cel completat în pagină.
 
         Răspunsul e formularul pentru cod (cu acțiunea de verificare), salvat în challenge.form_html.
         Dacă Digi cere o pauză, formularul anterior rămâne valabil (codul deja trimis nu expiră încă).
@@ -301,7 +326,10 @@ class DigiApiClient:
         if action is None:
             raise DigiTwoFactorError("acțiunea de trimitere a codului lipsește din pagina 2FA")
         _, cfg = action
-        params = resolve_params(cfg, challenge.html)
+        if phone is None and len(challenge.phones) == 1:
+            phone = challenge.phones[0][0]
+        overrides = {selector: phone for selector in action_selectors(cfg, "phone")} if phone else {}
+        params = resolve_params(cfg, challenge.html, overrides)
         _, text = await self._request(
             (cfg.get("method") or "POST").upper(),
             urljoin(challenge.url, cfg["relUrl"]),
@@ -323,6 +351,7 @@ class DigiApiClient:
                 raise DigiCodeWait(messages[0])
             raise DigiTwoFactorError("formularul pentru cod nu a venit în răspuns")
         challenge.form_html = fragment
+        challenge.phone = dict(challenge.phones).get(phone or "", challenge.phone)
         _LOGGER.debug("[Digi] Cod trimis prin SMS (telefon %s)", challenge.phone)
 
     async def async_verify_code(self, challenge: TwoFactorChallenge, code: str) -> None:

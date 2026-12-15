@@ -87,6 +87,7 @@ Ultima linie e rezumatul actualizării: câte adrese, câte facturi (și câte n
 ```
 
 - `/auth/login → … /auth/2fa` — parola a fost acceptată, DIGI cere codul SMS.
+- `Login acceptat — contul are N numere de telefon, urmează alegerea numărului` — apare în locul mesajului „urmează codul prin SMS” când pe cont sunt mai multe numere; codul pleacă abia după ce alegi numărul.
 - `Cod trimis prin SMS` — DIGI a trimis codul; formularul din Home Assistant așteaptă cele 6 cifre.
 - `Cod acceptat — sesiune activă` — autentificarea s-a încheiat; sesiunea se salvează în configurație.
 

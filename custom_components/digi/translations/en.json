@@ -13,6 +13,13 @@
           "password": "Stored locally in Home Assistant; used only to reconnect the account when the DIGI session expires."
         }
       },
+      "phone": {
+        "title": "Choose the phone number",
+        "description": "The account has several phone numbers. Choose the one DIGI should send the SMS code to.",
+        "data": {
+          "phone": "Phone number"
+        }
+      },
       "two_factor": {
         "title": "Code received by SMS",
         "description": "DIGI sent a 6-digit code to {phone}. The code expires in 2 minutes.\n\nIf you did not receive it, tick \"Send the code again\" and press Submit (a new code can be requested after one minute).",
@@ -42,6 +49,8 @@
       "captcha": "DIGI now asks for an anti-robot check (captcha) at login, which the integration cannot pass. Please open an issue on GitHub.",
       "cannot_connect": "digi.ro could not be reached. Check your internet connection and try again in a few minutes.",
       "login_failed": "DIGI answered unexpectedly at login. Enable debug logging, try again and look for the details in the log.",
+      "phone_wait": "DIGI will not send a new code yet. Wait one minute, then press Submit again.",
+      "phone_send_failed": "The SMS code could not be sent. Choose the number again or try later.",
       "code_wait": "DIGI will not send a new code yet. Wait one minute, then tick \"Send the code again\".",
       "code_send_failed": "The SMS code could not be sent. Tick \"Send the code again\" or try later.",
       "code_required": "Enter the code received by SMS or tick \"Send the code again\".",
